@@ -1,15 +1,24 @@
 using System.Net;
+using System.Net.Sockets;
 
 namespace GrocerEase.Api.RateLimiting;
 
 /// <summary>
-/// Decides which requests count as "the same client" for rate limiting. The address is the only thing a client cannot
-/// choose freely, but one machine can own many addresses, so the key groups the ones that belong together.
+/// Generates a partition key used to identify clients for rate limiting.
+/// IPv4 addresses are grouped individually, while IPv6 addresses are grouped
+/// by their /64 network prefix.
 /// </summary>
 public static class ClientPartitionKey
 {
-    /// <summary>Used when the connection has no remote address. They all share this key, so they are limited together, not exempt.</summary>
+    /// <summary>
+    /// Shared partition for requests without a remote IP address.
+    /// Requests using this key are rate limited together.
+    /// </summary>
     public const string Unknown = "unknown";
+
+    private const int Ipv6PrefixLength = 64;
+    private const int Ipv6AddressLength = 16;
+    private const int Ipv6PrefixByteLength = Ipv6PrefixLength / 8;
 
     public static string For(IPAddress? address)
     {
@@ -18,21 +27,25 @@ public static class ClientPartitionKey
             return Unknown;
         }
 
-        // "::ffff:203.0.113.7" and "203.0.113.7" are the same machine reaching a dual-stack server.
+        // Normalize IPv4-mapped IPv6 addresses.
         if (address.IsIPv4MappedToIPv6)
         {
             address = address.MapToIPv4();
         }
 
-        if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetworkV6)
+        if (address.AddressFamily != AddressFamily.InterNetworkV6)
         {
             return address.ToString();
         }
 
-        // A single customer is normally given a whole /64 (2^64 addresses). Limiting per full IPv6 address would let
-        // them use a fresh address for every attempt, so the key is the /64 prefix.
+        // Group IPv6 clients by their /64 network prefix.
         var bytes = address.GetAddressBytes();
-        Array.Clear(bytes, 8, 8);
-        return $"{new IPAddress(bytes)}/64";
+
+        Array.Clear(
+            bytes,
+            Ipv6PrefixByteLength,
+            Ipv6AddressLength - Ipv6PrefixByteLength);
+
+        return $"{new IPAddress(bytes)}/{Ipv6PrefixLength}";
     }
 }

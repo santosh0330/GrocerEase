@@ -3,6 +3,8 @@
   <!-- Central Package Management: the ONLY place package versions are written. -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- Lets a PackageVersion below also decide the version of a package we only get indirectly (see "Security pins"). -->
+    <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
 
   <ItemGroup Label="Api">
@@ -31,6 +33,12 @@
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.14" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.14" />
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
+  </ItemGroup>
+
+  <ItemGroup Label="Security pins">
+    <!-- Reached only through Microsoft.IdentityModel.JsonWebTokens -> Tokens, which asks for 10.0.2 (GHSA-jhxf-6qff-p2jg, fixed in 10.0.16).
+         Remove this line once IdentityModel's own dependency is past 10.0.15. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
   </ItemGroup>
 
   <ItemGroup Label="Analyzers">

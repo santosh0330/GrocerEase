@@ -105,6 +105,20 @@ Check it: `curl http://localhost:5242/health` reports `Healthy`. The OpenAPI doc
 
 `Jwt:Issuer`, `Jwt:Audience` and `Jwt:ExpiryMinutes` are not secret and live in `GrocerEase.Api/appsettings.json`. User-secrets are only read when `ASPNETCORE_ENVIRONMENT` is `Development` (the `dotnet run` launch profiles set it). In any other environment, set the environment variable `Jwt__SecretKey`.
 
+### The build fails with "Access to the path ... is denied"
+
+Something built the project as root, usually a .NET SDK container with the repository mounted, and left `bin/` and `obj/` folders that your user cannot write to. Delete them; they hold only build output, and the next build makes them again:
+
+```bash
+sudo find . -type d \( -name bin -o -name obj \) -user root -prune -exec rm -rf {} +
+```
+
+Do not use `sudo dotnet run`: it creates more root-owned files. To build in a container without causing this, run it as yourself, with a home folder that user can write to:
+
+```bash
+docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD":/src -w /src mcr.microsoft.com/dotnet/sdk:10.0 dotnet build
+```
+
 ## Authentication
 
 `POST /auth/register`, `POST /auth/login` and `POST /auth/refresh` all return the same shape: a JWT in `token`, **when it stops working in `expiresAt`**, and a refresh token in `refreshToken`.

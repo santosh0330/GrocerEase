@@ -74,14 +74,34 @@ If the API is ever tricked into running arbitrary SQL, this limits the damage to
 
 ## Running without Docker
 
-The signing key must not be written in a committed file, so keep it in [user-secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets), which stores it in your user profile, outside the repository:
+The API runs with `dotnet run`; only PostgreSQL stays in Docker. You need the .NET 10 SDK and a filled-in `.env` (see [Running with Docker](#running-with-docker)). Run every command from the repository root.
+
+**1. Start the database and apply the migrations.** Compose starts `db` first, because `migrate` depends on it:
 
 ```bash
-dotnet user-secrets set "Jwt:SecretKey" "$(openssl rand -base64 48)" --project GrocerEase.Api
-dotnet run --project GrocerEase.Api
+docker compose up -d --build migrate
 ```
 
-The API also needs a PostgreSQL connection string, as the least-privilege role: set `ConnectionStrings:Default` the same way (`dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Database=grocerease;Username=grocerease_app;Password=<DB_APP_PASSWORD>" --project GrocerEase.Api`). Start only the database with `docker compose up db`, apply the migrations (see Migrations above), then `dotnet run`.
+**2. Copy the secrets from `.env` to user-secrets** (once, and again whenever you change them in `.env`). `dotnet run` does not read `.env`, and the signing key and the database password must not be written in a committed file. [User-secrets](https://learn.microsoft.com/aspnet/core/security/app-secrets) keeps them in your user profile, outside the repository:
+
+```bash
+(
+  source .env
+  dotnet user-secrets set "Jwt:SecretKey" "$JWT_SECRET_KEY" --project GrocerEase.Api
+  dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Database=$POSTGRES_DB;Username=grocerease_app;Password=$DB_APP_PASSWORD" --project GrocerEase.Api
+)
+dotnet user-secrets list --project GrocerEase.Api | cut -d= -f1     # names only: Jwt:SecretKey and ConnectionStrings:Default
+```
+
+The parentheses run it in a subshell, so the values do not stay in your terminal session. The API connects as `grocerease_app`, the least-privilege role (see [Database roles](#database-roles)).
+
+**3. Run the API:**
+
+```bash
+dotnet run --project GrocerEase.Api --launch-profile http
+```
+
+Check it: `curl http://localhost:5242/health` reports `Healthy`. The OpenAPI document is at `http://localhost:5242/openapi/v1.json`, in `Development` only, so the Compose stack does not serve it.
 
 `Jwt:Issuer`, `Jwt:Audience` and `Jwt:ExpiryMinutes` are not secret and live in `GrocerEase.Api/appsettings.json`. User-secrets are only read when `ASPNETCORE_ENVIRONMENT` is `Development` (the `dotnet run` launch profiles set it). In any other environment, set the environment variable `Jwt__SecretKey`.
 
